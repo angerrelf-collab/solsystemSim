@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solsystem med Tyngdekraft</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: radial-gradient(ellipse at center, #0a0e27 0%, #000000 100%);
+            overflow: hidden;
+            font-family: 'Arial', sans-serif;
+            cursor: crosshair;
+        }
+
+        #canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .stars {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .star {
+            position: absolute;
+            background: white;
+            border-radius: 50%;
+            animation: twinkle 3s infinite;
+        }
+
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+
+        .controls {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 10px;
+            color: white;
+            font-size: 14px;
+            z-index: 1000;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: opacity 0.3s;
+        }
+
+        .controls:hover {
+            background: rgba(0, 0, 0, 0.9);
+        }
+
+        .controls button {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            padding: 5px 10px;
+            margin: 2px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .controls button:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: scale(1.05);
+        }
+
+        .controls button.active {
+            background: rgba(100, 150, 255, 0.3);
+            border-color: rgba(100, 150, 255, 0.8);
+        }
+
+        .planet-info {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 10px;
+            color: white;
+            font-size: 12px;
+            max-width: 250px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .planet-info.visible {
+            opacity: 1;
+        }
+
+        .fullscreen-hint {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 12px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 0.8; }
+        }
+
+        .zoom-indicator {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px 15px;
+            border-radius: 10px;
+            color: white;
+            font-size: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .speed-indicator {
+            position: fixed;
+            top: 60px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 8px 12px;
+            border-radius: 8px;
+            color: white;
+            font-size: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .gravity-info {
+            position: fixed;
+            bottom: 60px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 8px;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 11px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="stars" id="stars"></div>
+    <canvas id="canvas"></canvas>
+    
+    <div class="controls">
+        <h3>🌌 Kontroller</h3>
+        <button onclick="togglePause()">⏯️ Pause/Start</button>
+        <hr style="margin: 5px 0; border: 1px solid rgba(255,255,255,0.2);">
+        <button onclick="changeSpeed(0.1)">🐌 Meget langsom</button>
+        <button onclick="changeSpeed(0.5)">🐢 Langsom</button>
+        <button onclick="changeSpeed(1)" id="normalSpeed">▶️ Normal</button>
+        <button onclick="changeSpeed(2)">🐇 Hurtig</button>
+        <hr style="margin: 10px 0; border: 1px solid rgba(255,255,255,0.2);">
+        <button onclick="setZoom('inner')" id="innerZoom">🪐 Inre planeter</button>
+        <button onclick="setZoom('outer')" id="outerZoom">🌌 Ydre planeter</button>
+        <button onclick="setZoom('all')" id="allZoom">🌍 Hele systemet</button>
+        <hr style="margin: 10px 0; border: 1px solid rgba(255,255,255,0.2);">
+        <button onclick="toggleGravityField()">🌊 Tyngdefelt</button>
+        <button onclick="toggleGravityVectors()">➡️ Tyngdevektorer</button>
+        <button onclick="toggleOrbits()">🌍 Orbital-linjer</button>
+        <button onclick="toggleLabels()">📝 Navne</button>
+        <button onclick="resetView()">🔄 Nulstil</button>
+    </div>
+
+    <div class="zoom-indicator" id="zoomIndicator">🪐 Inre planeter</div>
+    <div class="speed-indicator" id="speedIndicator">Hastighed: Normal</div>
+    <div class="gravity-info" id="gravityInfo">
+        Tyngdekraft: Newtons lov F = G·m₁·m₂/r²
+    </div>
+    <div class="planet-info" id="planetInfo"></div>
+    <div class="fullscreen-hint">Tryk F11 for fuld skærm | Scroll for zoom | 1-3 for zoom</div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const planetInfo = document.getElementById('planetInfo');
+        const zoomIndicator = document.getElementById('zoomIndicator');
+        const speedIndicator = document.getElementById('speedIndicator');
+        const gravityInfo = document.getElementById('gravityInfo');
+        
+        let animationId;
+        let isPaused = false;
+        let speedMultiplier = 1;
+        let showOrbits = true;
+        let showLabels = true;
+        let showGravityField = true;
+        let showGravityVectors = false;
+        let time = 0;
+        let mouseX = 0;
+        let mouseY = 0;
+        let hoveredPlanet = null;
+        let currentZoom = 'inner';
+        let globalScale = 1;
+
+        // Sæt canvas størrelse
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Generer stjerner
+        function createStars() {
+            const starsContainer = document.getElementById('stars');
+            for (let i = 0; i < 300; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                const size = Math.random() * 2 + 0.5;
+                star.style.width = size + 'px';
+                star.style.height = size + 'px';
+                star.style.animationDelay = Math.random() * 3 + 's';
+                star.style.animationDuration = (Math.random() * 3 + 2) + 's';
+                starsContainer.appendChild(star);
+            }
+        }
+        createStars();
+
+        // Alle planeter med realistiske data og masser
+        const allPlanets = [
+            {
+                name: 'Merkur',
+                radius: 3,
+                distance: 40,
+                speed: 4.74,
+                color: '#8C7853',
+                info: 'Mindste planet, tættest på Solen. Dag: 430°C, Nat: -180°C',
+                type: 'inner',
+                mass: 0.055
+            },
+            {
+                name: 'Venus',
+                radius: 6,
+                distance: 65,
+                speed: 3.5,
+                color: '#FFC649',
+                info: 'Hoteste planet, tæt atmosfære. Overflade: 462°C',
+                type: 'inner',
+                mass: 0.815
+            },
+            {
+                name: 'Jorden',
+                radius: 6,
+                distance: 90,
+                speed: 2.98,
+                color: '#4169E1',
+                info: 'Vores hjem. Eneste planet med liv. Gennemsnit: 15°C',
+                type: 'inner',
+                mass: 1.0,
+                moon: {
+                    radius: 1.5,
+                    distance: 12,
+                    speed: 12,
+                    color: '#C0C0C0',
+                    mass: 0.0123
+                }
+            },
+            {
+                name: 'Mars',
+                radius: 4,
+                distance: 120,
+                speed: 2.41,
+                color: '#CD5C5C',
+                info: 'Den Røde Planet. Har polare iskapper. Gennemsnit: -63°C',
+                type: 'inner',
+                mass: 0.107
+            },
+            {
+                name: 'Jupiter',
+                radius: 20,
+                distance: 280,
+                speed: 1.31,
+                color: '#DAA520',
+                info: 'Største planet. Gasgigant med storme. Har 79+ måner',
+                type: 'outer',
+                mass: 317.8,
+                moons: [
+                    { radius: 1, distance: 25, speed: 16, color: '#FFF8DC', mass: 0.015 },
+                    { radius: 1.2, distance: 30, speed: 10, color: '#F0E68C', mass: 0.008 },
+                    { radius: 0.8, distance: 35, speed: 7, color: '#FAEBD7', mass: 0.018 }
+                ]
+            },
+            {
+                name: 'Saturn',
+                radius: 17,
+                distance: 380,
+                speed: 0.97,
+                color: '#F4E4C1',
+                info: 'Kendt for sine ringe. Mindre tæt end vand. Har 82+ måner',
+                type: 'outer',
+                mass: 95.2,
+                rings: true,
+                moons: [
+                    { radius: 1.5, distance: 28, speed: 13, color: '#FFF5EE', mass: 0.0225 },
+                    { radius: 1, distance: 32, speed: 8, color: '#F5F5DC', mass: 0.004 }
+                ]
+            },
+            {
+                name: 'Uranus',
+                radius: 10,
+                distance: 480,
+                speed: 0.68,
+                color: '#4FD0E7',
+                info: 'Iskold planet. Hælder 98°. Har 27 måner',
+                type: 'outer',
+                mass: 14.5
+            },
+            {
+                name: 'Neptun',
+                radius: 10,
+                distance: 550,
+                speed: 0.54,
+                color: '#4169E1',
+                info: 'Vindhastigheder op til 2100 km/t. Har 14 måner',
+                type: 'outer',
+                mass: 17.1
+            }
+        ];
+
+        // Solen med enorm masse
+        const sun = {
+            radius: 25,
+            color: '#FDB813',
+            mass: 333000
+        };
+
+        // Kontrol funktioner - defineret først!
+        function togglePause() {
+            isPaused = !isPaused;
+        }
+
+        function changeSpeed(speed) {
+            speedMultiplier = speed;
+            
+            const speedTexts = {
+                '0.1': '🐌 Meget langsom',
+                '0.5': '🐢 Langsom',
+                '1': '▶️ Normal',
+                '2': '🐇 Hurtig'
+            };
+            speedIndicator.textContent = 'Hastighed: ' + speedTexts[speed.toString()];
+            
+            document.querySelectorAll('.controls button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            if (speed === 1) {
+                document.getElementById('normalSpeed').classList.add('active');
+            }
+        }
+
+        function setZoom(zoomType) {
+            currentZoom = zoomType;
+            
+            document.querySelectorAll('.controls button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.getElementById(zoomType + 'Zoom').classList.add('active');
+            
+            const zoomTexts = {
+                'inner': '🪐 Inre planeter',
+                'outer': '🌌 Ydre planeter', 
+                'all': '🌍 Hele systemet'
+            };
+            zoomIndicator.textContent = zoomTexts[zoomType];
+            
+            allPlanets.forEach((planet, index) => {
+                if (zoomType === 'inner') {
+                    if (planet.type === 'inner') {
+                        planet.displayDistance = planet.distance;
+                    } else {
+                        planet.displayDistance = 9999;
+                    }
+                } else if (zoomType === 'outer') {
+                    if (planet.type === 'outer') {
+                        planet.displayDistance = planet.distance * 0.3;
+                    } else {
+                        planet.displayDistance = 9999;
+                    }
+                } else {
+                    if (planet.type === 'inner') {
+                        planet.displayDistance = planet.distance;
+                    } else {
+                        planet.displayDistance = planet.distance * 0.4;
+                    }
+                }
+            });
+        }
+
+        function toggleOrbits() {
+            showOrbits = !showOrbits;
+        }
+
+        function toggleLabels() {
+            showLabels = !showLabels;
+        }
+
+        function toggleGravityField() {
+            showGravityField = !showGravityField;
+            gravityInfo.style.display = showGravityField ? 'block' : 'none';
+        }
+
+        function toggleGravityVectors() {
+            showGravityVectors = !showGravityVectors;
+        }
+
+        function resetView() {
+            time = 0;
+            speedMultiplier = 1;
+            isPaused = false;
+            globalScale = 1;
+            setZoom('inner');
+            changeSpeed(1);
+        }
+
+        // Beregn tyngdekraft mellem to objekter
+        function calculateGravity(obj1, obj2, distance) {
+            const G = 6.674e-11;
+            const scaledMass1 = obj1.mass || 1;
+            const scaledMass2 = obj2.mass || 1;
+            const force = (G * scaledMass1 * scaledMass2) / (distance * distance);
+            return force;
+        }
+
+        // Tegn tyngdefelt
+        function drawGravityField() {
+            if (!showGravityField) return;
+            
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const gridSize = 30;
+            
+            ctx.strokeStyle = 'rgba(100, 150, 255, 0.1)';
+            ctx.lineWidth = 1;
+            
+            for (let x = 0; x < canvas.width; x += gridSize) {
+                for (let y = 0; y < canvas.height; y += gridSize) {
+                    let totalForceX = 0;
+                    let totalForceY = 0;
+                    
+                    // Beregn samlet tyngdekraft fra solen
+                    const dx = centerX - x;
+                    const dy = centerY - y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (distance > sun.radius * globalScale) {
+                        const force = sun.mass / (distance * distance) * 10000;
+                        totalForceX += (dx / distance) * force;
+                        totalForceY += (dy / distance) * force;
+                    }
+                    
+                    // Beregn tyngdekraft fra planeter
+                    allPlanets.forEach(planet => {
+                        if (planet.displayDistance === 9999) return;
+                        
+                        const planetAngle = time * planet.speed * speedMultiplier;
+                        const planetX = centerX + Math.cos(planetAngle) * planet.displayDistance * globalScale;
+                        const planetY = centerY + Math.sin(planetAngle) * planet.displayDistance * globalScale;
+                        
+                        const pdx = planetX - x;
+                        const pdy = planetY - y;
+                        const pdistance = Math.sqrt(pdx * pdx + pdy * pdy);
+                        
+                        if (pdistance > planet.radius * globalScale) {
+                            const pforce = (planet.mass || 1) / (pdistance * pdistance) * 1000;
+                            totalForceX += (pdx / pdistance) * pforce;
+                            totalForceY += (pdy / pdistance) * pforce;
+                        }
+                    });
+                    
+                    // Tegn tyngdekraft vektor
+                    const magnitude = Math.sqrt(totalForceX * totalForceX + totalForceY * totalForceY);
+                    if (magnitude > 0.1) {
+                        const endX = x + (totalForceX / magnitude) * Math.min(magnitude * 2, 15);
+                        const endY = y + (totalForceY / magnitude) * Math.min(magnitude * 2, 15);
+                        
+                        ctx.beginPath();
+                        ctx.moveTo(x, y);
+                        ctx.lineTo(endX, endY);
+                        ctx.stroke();
+                        
+                        // Tegn pilehoved
+                        const vectorAngle = Math.atan2(totalForceY, totalForceX);
+                        ctx.beginPath();
+                        ctx.moveTo(endX, endY);
+                        ctx.lineTo(endX - 3 * Math.cos(vectorAngle - 0.5), endY - 3 * Math.sin(vectorAngle - 0.5));
+                        ctx.moveTo(endX, endY);
+                        ctx.lineTo(endX - 3 * Math.cos(vectorAngle + 0.5), endY - 3 * Math.sin(vectorAngle + 0.5));
+                        ctx.stroke();
+                    }
+                }
+            }
+        }
+
+        // Tegn tyngdevektorer for planeter
+        function drawGravityVectors(planet, planetAngle) {
+            if (!showGravityVectors || planet.displayDistance === 9999) return;
+            
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const scaledDistance = planet.displayDistance * globalScale;
+            const scaledRadius = planet.radius * globalScale;
+            
+            const x = centerX + Math.cos(planetAngle) * scaledDistance;
+            const y = centerY + Math.sin(planetAngle) * scaledDistance;
+            
+            // Beregn tyngdekraft fra solen
+            const dx = centerX - x;
+            const dy = centerY - y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            const force = sun.mass / (distance * distance) * 10000;
+            const forceX = (dx / distance) * force;
+            const forceY = (dy / distance) * force;
+            
+            // Tegn kraftvektor
+            ctx.strokeStyle = 'rgba(255, 100, 100, 0.8)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + forceX * 0.5, y + forceY * 0.5);
+            ctx.stroke();
+            
+            // Tegn pilehoved
+            const vectorAngle = Math.atan2(forceY, forceX);
+            ctx.beginPath();
+            ctx.moveTo(x + forceX * 0.5, y + forceY * 0.5);
+            ctx.lineTo(x + forceX * 0.5 - 5 * Math.cos(vectorAngle - 0.5), y + forceY * 0.5 - 5 * Math.sin(vectorAngle - 0.5));
+            ctx.moveTo(x + forceX * 0.5, y + forceY * 0.5);
+            ctx.lineTo(x + forceX * 0.5 - 5 * Math.cos(vectorAngle + 0.5), y + forceY * 0.5 - 5 * Math.sin(vectorAngle + 0.5));
+            ctx.stroke();
+        }
+
+        // Tegn solen
+        function drawSun() {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            
+            // Tyngdefelt glow omkring solen
+            if (showGravityField) {
+                const gradient = ctx.createRadialGradient(centerX, centerY, sun.radius * globalScale, centerX, centerY, sun.radius * 4 * globalScale);
+                gradient.addColorStop(0, 'rgba(255, 200, 0, 0.3)');
+                gradient.addColorStop(0.5, 'rgba(255, 150, 0, 0.1)');
+                gradient.addColorStop(1, 'rgba(255, 100, 0, 0)');
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, sun.radius * 4 * globalScale, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            // Sol-glow effekt
+            const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, sun.radius * 2 * globalScale);
+            gradient.addColorStop(0, '#FDB813');
+            gradient.addColorStop(0.3, '#FFA000');
+            gradient.addColorStop(0.6, 'rgba(255, 160, 0, 0.3)');
+            gradient.addColorStop(1, 'rgba(255, 160, 0, 0)');
+            
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, sun.radius * 2 * globalScale, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Sol kerne
+            ctx.fillStyle = sun.color;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, sun.radius * globalScale, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Tegn planet
+        function drawPlanet(planet, planetAngle) {
+            if (planet.displayDistance === 9999) return null;
+            
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const scaledDistance = planet.displayDistance * globalScale;
+            const scaledRadius = planet.radius * globalScale;
+            
+            const x = centerX + Math.cos(planetAngle) * scaledDistance;
+            const y = centerY + Math.sin(planetAngle) * scaledDistance;
+            
+            // Tjek om musen er over planeten
+            const distToMouse = Math.sqrt(Math.pow(mouseX - x, 2) + Math.pow(mouseY - y, 2));
+            const isHovered = distToMouse < scaledRadius + 5;
+            
+            if (isHovered) {
+                hoveredPlanet = planet;
+                // Highlight effekt
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(x, y, scaledRadius + 8, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            
+            // Tegn Saturns ringe først
+            if (planet.rings) {
+                ctx.strokeStyle = 'rgba(244, 228, 193, 0.6)';
+                ctx.lineWidth = scaledRadius * 0.3;
+                ctx.beginPath();
+                ctx.ellipse(x, y, scaledRadius * 2, scaledRadius * 0.8, 0, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            
+            // Planet skygge/glow
+            const gradient = ctx.createRadialGradient(
+                x - scaledRadius/3, y - scaledRadius/3, 0, 
+                x, y, scaledRadius
+            );
+            gradient.addColorStop(0, planet.color);
+            gradient.addColorStop(1, shadeColor(planet.color, -40));
+            
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(x, y, scaledRadius, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Tegn Jordens måne
+            if (planet.moon) {
+                const moonAngle = time * planet.moon.speed * speedMultiplier;
+                const moonX = x + Math.cos(moonAngle) * planet.moon.distance * globalScale;
+                const moonY = y + Math.sin(moonAngle) * planet.moon.distance * globalScale;
+                
+                ctx.fillStyle = planet.moon.color;
+                ctx.beginPath();
+                ctx.arc(moonX, moonY, planet.moon.radius * globalScale, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            // Tegn Jupiters måner
+            if (planet.moons) {
+                planet.moons.forEach(moon => {
+                    const moonAngle = time * moon.speed * speedMultiplier;
+                    const moonX = x + Math.cos(moonAngle) * moon.distance * globalScale;
+                    const moonY = y + Math.sin(moonAngle) * moon.distance * globalScale;
+                    
+                    ctx.fillStyle = moon.color;
+                    ctx.beginPath();
+                    ctx.arc(moonX, moonY, moon.radius * globalScale, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+            
+            // Tjek label
+            if (showLabels) {
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.font = `${12 * globalScale}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.fillText(planet.name, x, y - scaledRadius - 10);
+            }
+            
+            return { x, y };
+        }
+
+        // Tegn orbital-linje
+        function drawOrbit(distance) {
+            if (distance === 9999) return;
+            
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const scaledDistance = distance * globalScale;
+            
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, scaledDistance, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // Farve funktion
+        function shadeColor(color, percent) {
+            const num = parseInt(color.replace("#",""), 16);
+            const amt = Math.round(2.55 * percent);
+            const R = (num >> 16) + amt;
+            const G = (num >> 8 & 0x00FF) + amt;
+            const B = (num & 0x0000FF) + amt;
+            return "#" + (0x1000000 + (R<255?R<1?0:R:255)*0x10000 + (G<255?G<1?0:G:255)*0x100 + (B<255?B<1?0:B:255)).toString(16).slice(1);
+        }
+
+        // Animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Tegn tyngdefelt først (baggrund)
+            drawGravityField();
+            
+            // Tegn orbital-linjer
+            if (showOrbits) {
+                allPlanets.forEach(planet => {
+                    drawOrbit(planet.displayDistance);
+                });
+            }
+            
+            // Tegn solen
+            drawSun();
+            
+            // Reset hovered planet
+            hoveredPlanet = null;
+            
+            // Tegn planeter og deres tyngdevektorer
+            allPlanets.forEach(planet => {
+                const planetAngle = time * planet.speed * speedMultiplier;
+                drawPlanet(planet, planetAngle);
+                drawGravityVectors(planet, planetAngle);
+            });
+            
+            // Opdater planet info
+            if (hoveredPlanet) {
+                const massInfo = hoveredPlanet.mass ? `<br>Masse: ${hoveredPlanet.mass} Jordmasser` : '';
+                planetInfo.innerHTML = `<strong>${hoveredPlanet.name}</strong><br>${hoveredPlanet.info}${massInfo}`;
+                planetInfo.classList.add('visible');
+            } else {
+                planetInfo.classList.remove('visible');
+            }
+            
+            if (!isPaused) {
+                time += 0.01;
+            }
+            
+            animationId = requestAnimationFrame(animate);
+        }
+
+        // Mus tracking
+        canvas.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+        });
+
+        // Scroll zoom
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const delta = e.deltaY > 0 ? 0.9 : 1.1;
+            globalScale = Math.max(0.5, Math.min(2, globalScale * delta));
+        });
+
+        // Skjul controls efter inaktivitet
+        let controlsTimeout;
+        function hideControls() {
+            document.querySelector('.controls').style.opacity = '0.3';
+        }
+        function showControls() {
+            document.querySelector('.controls').style.opacity = '1';
+            clearTimeout(controlsTimeout);
+            controlsTimeout = setTimeout(hideControls, 5000);
+        }
+        document.addEventListener('mousemove', showControls);
+
+        // Start animation
+        setZoom('inner');
+        animate();
+        showControls();
+
+        // Fuld skærm funktion
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'f' || e.key === 'F') {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen();
+                } else {
+                    document.exitFullscreen();
+                }
+            }
+            if (e.key === '1') setZoom('inner');
+            if (e.key === '2') setZoom('outer');
+            if (e.key === '3') setZoom('all');
+            if (e.key === 'q' || e.key === 'Q') changeSpeed(0.1);
+            if (e.key === 'w' || e.key === 'W') changeSpeed(0.5);
+            if (e.key === 'e' || e.key === 'E') changeSpeed(1);
+            if (e.key === 'r' || e.key === 'R') changeSpeed(2);
+            if (e.key === ' ') {
+                e.preventDefault();
+                togglePause();
+            }
+            if (e.key === 'g' || e.key === 'G') toggleGravityField();
+            if (e.key === 'v' || e.key === 'V') toggleGravityVectors();
+        });
+    </script>
+</body>
+</html>
